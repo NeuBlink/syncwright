@@ -17,12 +17,48 @@ func validateGitPath(path string) error {
 		return fmt.Errorf("path cannot be empty")
 	}
 
-	// Clean the path to resolve . and .. components
+	// Reject null bytes, control characters, and shell metacharacters
+	if strings.ContainsAny(path, ";|&`$\x00\r\n") {
+		return fmt.Errorf("potentially dangerous characters in path: %s", path)
+	}
+
+	// Normalize separators so Windows-style traversal sequences are also caught on Unix
+	normalized := strings.ReplaceAll(path, "\\", "/")
 	cleanPath := filepath.Clean(path)
 
-	// Check for basic path traversal attempts and dangerous characters
-	if strings.ContainsAny(cleanPath, ";|&`$") {
-		return fmt.Errorf("potentially dangerous characters in path: %s", path)
+	// Reject path traversal sequences
+	for _, seg := range strings.Split(normalized, "/") {
+		if seg == ".." {
+			return fmt.Errorf("potentially dangerous characters (path traversal) in path: %s", path)
+		}
+	}
+	if strings.Contains(cleanPath, "..") {
+		return fmt.Errorf("potentially dangerous characters (path traversal) in path: %s", path)
+	}
+
+	// Reject sensitive system paths
+	lowerNorm := strings.ToLower(normalized)
+	blockedPrefixes := []string{
+		"/etc/",
+		"/root/",
+		"/proc/",
+		"/sys/",
+		"/dev/",
+	}
+	for _, prefix := range blockedPrefixes {
+		if strings.HasPrefix(lowerNorm, prefix) || lowerNorm == strings.TrimSuffix(prefix, "/") {
+			return fmt.Errorf("potentially dangerous characters (system path) in path: %s", path)
+		}
+	}
+	blockedSubstrings := []string{
+		"windows/system32",
+		"/.ssh/",
+		".ssh/",
+	}
+	for _, sub := range blockedSubstrings {
+		if strings.Contains(lowerNorm, sub) {
+			return fmt.Errorf("potentially dangerous characters (sensitive path) in path: %s", path)
+		}
 	}
 
 	return nil

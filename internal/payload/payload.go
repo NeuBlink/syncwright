@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -75,6 +76,84 @@ var binaryExtensions = []string{
 	".jar", ".war", ".ear", ".class",
 }
 
+var (
+	ansiEscapePattern    = regexp.MustCompile(`\x1b\[[0-9;]*[a-zA-Z]`)
+	cmdSubstPattern      = regexp.MustCompile(`\$\([^)]*\)`)
+	payloadSecretPattern = []*regexp.Regexp{
+		regexp.MustCompile(`sk-ant-[a-zA-Z0-9_-]+`),
+		regexp.MustCompile(`gh[po]_[a-zA-Z0-9]{20,}`),
+		regexp.MustCompile(`AKIA[0-9A-Z]{16}`),
+		regexp.MustCompile(`Bearer\s+[a-zA-Z0-9._-]+`),
+		regexp.MustCompile(`(?i)(password|passwd)\s*[:=]\s*[^\s"'` + "`" + `]+`),
+		regexp.MustCompile(`(?i)api[_-]?key\s*[:=]\s*[^\s"'` + "`" + `]+`),
+		regexp.MustCompile(`(?i)secret\s*[:=]\s*[^\s"',` + "`" + `]+`),
+	}
+)
+
+// validatePayloadFilePath rejects path traversal, system paths, and shell metacharacters.
+func validatePayloadFilePath(filePath string) error {
+	if strings.TrimSpace(filePath) == "" {
+		return fmt.Errorf("file path cannot be empty")
+	}
+
+	if strings.ContainsAny(filePath, ";|&`$\x00\r\n") {
+		return fmt.Errorf("unsafe characters in file path: %s", filePath)
+	}
+
+	normalized := strings.ReplaceAll(filePath, "\\", "/")
+	for _, seg := range strings.Split(normalized, "/") {
+		if seg == ".." {
+			return fmt.Errorf("path traversal is not allowed in file path: %s", filePath)
+		}
+	}
+
+	cleanPath := filepath.Clean(filePath)
+	if strings.Contains(cleanPath, "..") {
+		return fmt.Errorf("path traversal is not allowed in file path: %s", filePath)
+	}
+
+	lowerNorm := strings.ToLower(normalized)
+	blockedPrefixes := []string{"/etc/", "/root/", "/proc/", "/sys/", "/dev/"}
+	for _, prefix := range blockedPrefixes {
+		if strings.HasPrefix(lowerNorm, prefix) || lowerNorm == strings.TrimSuffix(prefix, "/") {
+			return fmt.Errorf("system path is not allowed in file path: %s", filePath)
+		}
+	}
+
+	blockedSubstrings := []string{"windows/system32", "/.ssh/", ".ssh/"}
+	for _, sub := range blockedSubstrings {
+		if strings.Contains(lowerNorm, sub) {
+			return fmt.Errorf("sensitive path is not allowed in file path: %s", filePath)
+		}
+	}
+
+	return nil
+}
+
+// sanitizePayloadLine removes control characters, neutralizes command substitutions, and redacts secrets.
+func sanitizePayloadLine(line string) string {
+	sanitized := strings.ReplaceAll(line, "\x00", "")
+	sanitized = ansiEscapePattern.ReplaceAllString(sanitized, "")
+	sanitized = strings.ReplaceAll(sanitized, "\x1b", "")
+	sanitized = cmdSubstPattern.ReplaceAllString(sanitized, "[REDACTED_CMD]")
+	sanitized = strings.ReplaceAll(sanitized, "$(", "$ (")
+	for _, pattern := range payloadSecretPattern {
+		sanitized = pattern.ReplaceAllString(sanitized, "[REDACTED]")
+	}
+	return sanitized
+}
+
+func sanitizePayloadLines(lines []string) []string {
+	if len(lines) == 0 {
+		return lines
+	}
+	out := make([]string, len(lines))
+	for i, line := range lines {
+		out[i] = sanitizePayloadLine(line)
+	}
+	return out
+}
+
 // BuildSimplePayload creates a simplified conflict payload from a conflict report
 func BuildSimplePayload(report *gitutils.ConflictReport) (*ConflictPayload, error) {
 	if report == nil {
@@ -93,6 +172,11 @@ func BuildSimplePayload(report *gitutils.ConflictReport) (*ConflictPayload, erro
 
 	// Process each conflicted file
 	for _, conflictFile := range report.ConflictedFiles {
+		// Reject unsafe file paths (path traversal, system paths, shell injection)
+		if err := validatePayloadFilePath(conflictFile.Path); err != nil {
+			return nil, err
+		}
+
 		// Apply simple exclusion filters
 		if shouldExcludeFile(conflictFile.Path) {
 			continue
@@ -104,15 +188,15 @@ func BuildSimplePayload(report *gitutils.ConflictReport) (*ConflictPayload, erro
 			Context:  FileContext{}, // Empty context for simplicity
 		}
 
-		// Convert conflict hunks
+		// Convert conflict hunks with input sanitization and secret redaction
 		for i, hunk := range conflictFile.Hunks {
 			hunkPayload := ConflictHunkPayload{
 				ID:          fmt.Sprintf("%s:%d", conflictFile.Path, i), // For compatibility
 				StartLine:   hunk.StartLine,
 				EndLine:     hunk.EndLine,
-				OursLines:   hunk.OursLines,
-				TheirsLines: hunk.TheirsLines,
-				BaseLines:   hunk.BaseLines, // Preserve BaseLines for compatibility
+				OursLines:   sanitizePayloadLines(hunk.OursLines),
+				TheirsLines: sanitizePayloadLines(hunk.TheirsLines),
+				BaseLines:   sanitizePayloadLines(hunk.BaseLines), // Preserve BaseLines for compatibility
 			}
 			filePayload.Conflicts = append(filePayload.Conflicts, hunkPayload)
 		}

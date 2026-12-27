@@ -255,8 +255,8 @@ func (r *ConflictResolver) buildConflictResolutionPrompt(files []payload.Conflic
 	// Enhanced prompt with Go-specific guidance
 	prompt.WriteString("I need help resolving merge conflicts in a Go codebase. ")
 	prompt.WriteString("As an expert Go developer and AI conflict resolution specialist, ")
-	prompt.WriteString("please analyze these conflicts with deep understanding of Go semantics, ")
-	prompt.WriteString("function signatures, import management, and idiomatic patterns.\n\n")
+	prompt.WriteString("follow this Go-specific guidance to analyze these conflicts with deep understanding of Go semantics, ")
+	prompt.WriteString("function signatures, import statement management, and idiomatic error handling patterns.\n\n")
 
 	prompt.WriteString("**CONFLICT RESOLUTION EXPERTISE REQUIRED:**\n")
 	prompt.WriteString("- Go function signatures and method receivers\n")
@@ -929,10 +929,15 @@ func (r *ConflictResolver) adjustConfidenceWithGoValidation(resolutions []gituti
 // validateGoResolution performs Go-specific validation and returns adjusted confidence
 func (r *ConflictResolver) validateGoResolution(resolution gitutils.ConflictResolution, file payload.ConflictFilePayload) float64 {
 	originalConfidence := resolution.Confidence
+	if file.Language != "go" && !r.isGoFile(file.Path) {
+		return originalConfidence
+	}
+
 	confidenceMultiplier := 1.0
+	syntaxValid := r.isValidGoSyntax(resolution.ResolvedLines)
 
 	// Check syntax validity
-	if !r.isValidGoSyntax(resolution.ResolvedLines) {
+	if !syntaxValid {
 		confidenceMultiplier *= 0.3 // Heavily penalize invalid syntax
 		if r.verbose {
 			fmt.Printf("Invalid Go syntax detected in resolution for %s\n", resolution.FilePath)
@@ -955,8 +960,8 @@ func (r *ConflictResolver) validateGoResolution(resolution gitutils.ConflictReso
 		}
 	}
 
-	// Check for common Go idioms and patterns
-	if r.followsGoIdioms(resolution.ResolvedLines) {
+	// Check for common Go idioms and patterns (only reward syntactically valid Go code)
+	if syntaxValid && r.followsGoIdioms(resolution.ResolvedLines) {
 		confidenceMultiplier *= 1.1 // Bonus for following Go idioms
 	}
 
@@ -1005,20 +1010,12 @@ func (r *ConflictResolver) isValidGoSyntax(lines []string) bool {
 
 	// Check for obvious syntax errors
 	invalidPatterns := []string{
-		"func (",   // Incomplete function declaration
-		"if {",     // Empty if condition
-		"for {",    // Empty for condition (actually valid in Go, but suspicious)
-		";;",       // Double semicolon
-		"import (", // Incomplete import block
+		"if {", // Empty if condition
+		";;",   // Double semicolon
 	}
 
 	for _, pattern := range invalidPatterns {
 		if strings.Contains(codeContent, pattern) {
-			// Additional validation needed for some patterns
-			if pattern == "for {" && strings.Contains(codeContent, "for {") {
-				// "for {}" is valid Go (infinite loop), but check context
-				continue
-			}
 			return false
 		}
 	}
@@ -1118,32 +1115,23 @@ func (r *ConflictResolver) validateImportStatements(lines []string) bool {
 func (r *ConflictResolver) followsGoIdioms(lines []string) bool {
 	codeContent := strings.Join(lines, "\n")
 
-	// Check for proper error handling patterns
+	// Check for explicit idiomatic Go patterns
 	hasProperErrorHandling := strings.Contains(codeContent, "if err != nil") ||
 		strings.Contains(codeContent, "return err") ||
 		strings.Contains(codeContent, "return nil, err")
 
-	// Check for proper naming conventions
-	hasGoodNaming := true
-	variableRegex := regexp.MustCompile(`\b[a-z][a-zA-Z0-9]*\b`)
-	constantRegex := regexp.MustCompile(`\b[A-Z][A-Z0-9_]*\b`)
-
-	// Bonus points for following Go idioms
 	idiomsScore := 0
 	if hasProperErrorHandling {
-		idiomsScore++
-	}
-	if hasGoodNaming {
 		idiomsScore++
 	}
 	if strings.Contains(codeContent, "defer ") {
 		idiomsScore++ // Proper resource cleanup
 	}
-	if variableRegex.MatchString(codeContent) || constantRegex.MatchString(codeContent) {
-		idiomsScore++ // Proper naming conventions
+	if strings.Contains(codeContent, "context.Context") {
+		idiomsScore++ // Context propagation
 	}
 
-	return idiomsScore >= 2 // At least 2 positive idiom indicators
+	return idiomsScore >= 2 // At least 2 positive Go idiom indicators
 }
 
 // buildRefinementPrompt builds a prompt for refining a low-confidence resolution

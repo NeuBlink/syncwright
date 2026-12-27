@@ -224,12 +224,69 @@ func getFileExtension(filePath string) string {
 	return strings.ToLower(ext)
 }
 
+// validateFormatPath rejects traversal, shell metacharacters, and sensitive system paths.
+func validateFormatPath(filePath string) error {
+	if strings.TrimSpace(filePath) == "" {
+		return fmt.Errorf("file path cannot be empty")
+	}
+
+	if strings.ContainsAny(filePath, ";|&`$\x00\r\n") {
+		return fmt.Errorf("invalid file path: %s", filePath)
+	}
+
+	normalized := strings.ReplaceAll(filePath, "\\", "/")
+	for _, seg := range strings.Split(normalized, "/") {
+		if seg == ".." {
+			return fmt.Errorf("path traversal is not allowed: %s", filePath)
+		}
+	}
+
+	cleanPath := filepath.Clean(filePath)
+	if strings.Contains(cleanPath, "..") {
+		return fmt.Errorf("path traversal is not allowed: %s", filePath)
+	}
+
+	lowerNorm := strings.ToLower(normalized)
+	blockedPrefixes := []string{
+		"/etc/",
+		"/root/",
+		"/proc/",
+		"/sys/",
+		"/dev/",
+	}
+	for _, prefix := range blockedPrefixes {
+		if strings.HasPrefix(lowerNorm, prefix) || lowerNorm == strings.TrimSuffix(prefix, "/") {
+			return fmt.Errorf("access to system path is not allowed: %s", filePath)
+		}
+	}
+
+	blockedSubstrings := []string{
+		"windows/system32",
+		"/.ssh/",
+		".ssh/",
+	}
+	for _, sub := range blockedSubstrings {
+		if strings.Contains(lowerNorm, sub) {
+			return fmt.Errorf("access to sensitive path is not allowed: %s", filePath)
+		}
+	}
+
+	return nil
+}
+
 // FormatFile applies appropriate formatting to a file based on its extension
 func FormatFile(filePath string) *FormatResult {
 	start := time.Now()
 	result := &FormatResult{
 		File:     filePath,
 		Duration: time.Since(start).String(),
+	}
+
+	if err := validateFormatPath(filePath); err != nil {
+		result.Success = false
+		result.Error = err.Error()
+		result.Duration = time.Since(start).String()
+		return result
 	}
 
 	formatters := GetFormattersForFile(filePath)
@@ -269,14 +326,11 @@ func executeFormatter(formatter Formatter, filePath string, result *FormatResult
 		return fmt.Errorf("invalid formatter command: %s", formatter.Command)
 	}
 
-	// Validate file path to prevent command injection
-	cleanPath := filepath.Clean(filePath)
-	dangerousChars := []string{"..", ";", "&", "|", "`", "$"}
-	for _, char := range dangerousChars {
-		if strings.Contains(cleanPath, char) {
-			return fmt.Errorf("invalid file path: %s", filePath)
-		}
+	// Validate file path to prevent command injection and path traversal
+	if err := validateFormatPath(filePath); err != nil {
+		return err
 	}
+	cleanPath := filepath.Clean(filePath)
 
 	// Build command arguments with validated path
 	args := append(formatter.Args, cleanPath)
@@ -441,6 +495,13 @@ func formatFileWithOptions(filePath string, options FormatOptions) *FormatResult
 		Duration: time.Since(start).String(),
 	}
 
+	if err := validateFormatPath(filePath); err != nil {
+		result.Success = false
+		result.Error = err.Error()
+		result.Duration = time.Since(start).String()
+		return result
+	}
+
 	if options.DryRun {
 		result.Success = true
 		result.Error = "dry run mode - no changes made"
@@ -538,14 +599,11 @@ func executeFormatterWithContext(
 		return fmt.Errorf("invalid formatter command: %s", formatter.Command)
 	}
 
-	// Validate file path to prevent command injection
-	cleanPath := filepath.Clean(filePath)
-	dangerousChars := []string{"..", ";", "&", "|", "`", "$"}
-	for _, char := range dangerousChars {
-		if strings.Contains(cleanPath, char) {
-			return fmt.Errorf("invalid file path: %s", filePath)
-		}
+	// Validate file path to prevent command injection and path traversal
+	if err := validateFormatPath(filePath); err != nil {
+		return err
 	}
+	cleanPath := filepath.Clean(filePath)
 
 	// Build command arguments with validated path
 	args := append(formatter.Args, cleanPath)

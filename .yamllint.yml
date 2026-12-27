@@ -2,6 +2,7 @@ extends: default
 rules:
   line-length:
     max: 120  # GitHub Actions standard line length limit
+    level: warning
   comments: disable
   comments-indentation: disable
   truthy: disable
