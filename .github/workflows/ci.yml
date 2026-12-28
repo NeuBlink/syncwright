@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
 
 env:
-  GO_VERSION: '1.22'
+  GO_VERSION: '1.25'
 
 permissions:
   contents: read
@@ -48,22 +48,24 @@ jobs:
               - 'go.mod'
               - 'go.sum'
               - 'Makefile'
+              - '.github/workflows/ci.yml'
             actions:
               - '.github/workflows/**'
               - 'action.yml'
             scripts:
               - 'scripts/**'
 
-  # Essential Go checks - simplified to reduce failures
+  # Essential Go checks - fast cross-platform test matrix
   test:
     name: Test
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     needs: changes
-    if: needs.changes.outputs.go == 'true'
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.go == 'true'
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        go-version: ['1.21', '1.22']
+        os: [ubuntu-latest, windows-latest]
+        go-version: ['1.25', '1.26']
       fail-fast: false
     steps:
       - name: Checkout code
@@ -89,15 +91,42 @@ jobs:
           go tool cover -html=coverage.out -o coverage.html
           go tool cover -func=coverage.out
 
+  # Native Linux/Windows builds + cross-compiled macOS (arm64/amd64) builds on Linux
+  # to avoid GitHub's congested free macOS runner queue cancellations.
   build:
-    name: Build
+    name: Build (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     needs: changes
-    if: needs.changes.outputs.go == 'true'
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.go == 'true'
     strategy:
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
       fail-fast: false
+      matrix:
+        include:
+          - target: linux-amd64
+            os: ubuntu-latest
+            goos: linux
+            goarch: amd64
+            binary: bin/syncwright
+            native: true
+          - target: darwin-arm64
+            os: ubuntu-latest
+            goos: darwin
+            goarch: arm64
+            binary: bin/syncwright-darwin-arm64
+            native: false
+          - target: darwin-amd64
+            os: ubuntu-latest
+            goos: darwin
+            goarch: amd64
+            binary: bin/syncwright-darwin-amd64
+            native: false
+          - target: windows-amd64
+            os: windows-latest
+            goos: windows
+            goarch: amd64
+            binary: bin/syncwright.exe
+            native: true
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -111,35 +140,46 @@ jobs:
       - name: Download dependencies
         run: go mod download
 
-      - name: Build binary
+      - name: Build native binary
+        if: matrix.native == true
         run: |
           make build
 
-      - name: Test binary execution
+      - name: Cross-compile macOS binary
+        if: matrix.native == false
         shell: bash
         run: |
-          if [ "${{ matrix.os }}" = "windows-latest" ]; then
-            BINARY="bin/syncwright.exe"
-          else
-            BINARY="bin/syncwright"
-          fi
+          mkdir -p bin
+          CGO_ENABLED=0 GOOS=${{ matrix.goos }} GOARCH=${{ matrix.goarch }} \
+            go build -trimpath -o "${{ matrix.binary }}" ./cmd/syncwright
 
-          if [ ! -f "$BINARY" ]; then
-            echo "Error: Binary not found at $BINARY"
+      - name: Verify binary
+        shell: bash
+        run: |
+          BINARY="${{ matrix.binary }}"
+
+          if [ ! -s "$BINARY" ]; then
+            echo "Error: Binary not found or empty at $BINARY"
             ls -la bin/
             exit 1
           fi
 
-          # Test basic command execution
-          "$BINARY" --help || echo "Help command completed with exit code $?"
-          "$BINARY" --version || echo "Version command completed with exit code $?"
+          if [ "${{ matrix.native }}" = "true" ]; then
+            # Test basic command execution on native runner
+            "$BINARY" --help || echo "Help command completed with exit code $?"
+            "$BINARY" --version || echo "Version command completed with exit code $?"
+          else
+            # Verify cross-compiled Mach-O artifact format
+            file "$BINARY"
+          fi
 
   # Basic lint check - only essential formatting
   lint:
-    name: Lint Code  
+    name: Lint Code
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: changes
-    if: needs.changes.outputs.go == 'true'
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.go == 'true'
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -179,8 +219,9 @@ jobs:
   test-cli-commands:
     name: Test CLI Commands
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: [changes, build]
-    if: needs.changes.outputs.go == 'true'
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.go == 'true'
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -207,8 +248,9 @@ jobs:
   validate-actions:
     name: Validate GitHub Actions
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: changes
-    if: needs.changes.outputs.actions == 'true'
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.actions == 'true'
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -240,8 +282,9 @@ jobs:
   performance-test:
     name: Performance Test
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: [changes, build]
-    if: needs.changes.outputs.go == 'true'
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.go == 'true'
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -265,8 +308,18 @@ jobs:
   integration-test:
     name: Integration Test
     runs-on: ubuntu-latest
-    needs: [build, validate-actions]
-    if: needs.changes.outputs.go == 'true' || needs.changes.outputs.actions == 'true'
+    timeout-minutes: 10
+    needs: [changes, build, validate-actions]
+    if: >-
+      always() &&
+      !cancelled() &&
+      needs.build.result != 'failure' &&
+      needs.build.result != 'cancelled' &&
+      needs.validate-actions.result != 'failure' &&
+      needs.validate-actions.result != 'cancelled' &&
+      (github.event_name == 'workflow_dispatch' ||
+      needs.changes.outputs.go == 'true' ||
+      needs.changes.outputs.actions == 'true')
     steps:
       - name: Checkout code
         uses: actions/checkout@v4

@@ -880,7 +880,7 @@ func resolveWithAI(detectResult *commands.DetectResult, opts resolveOptions, rep
 func outputResolveResult(result *resolveResult) error {
 	if result.ErrorMessage != "" {
 		fmt.Fprintf(os.Stderr, "Error: %s\n", result.ErrorMessage)
-		return fmt.Errorf(result.ErrorMessage)
+		return fmt.Errorf("%s", result.ErrorMessage)
 	}
 
 	// Always output the summary for user feedback

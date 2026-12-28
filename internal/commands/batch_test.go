@@ -3,6 +3,7 @@ package commands
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"testing"
 
 	"github.com/NeuBlink/syncwright/internal/gitutils"
@@ -327,7 +328,7 @@ func TestCalculatePerformanceMetrics(t *testing.T) {
 
 	// Check average confidence calculation
 	expectedAvgConfidence := (0.8 + 0.9 + 0.7) / 3.0 // Average of all resolution confidences
-	if result.AverageConfidence != expectedAvgConfidence {
+	if math.Abs(result.AverageConfidence-expectedAvgConfidence) > 1e-9 {
 		t.Errorf("Expected average confidence %.2f, got %.2f", expectedAvgConfidence, result.AverageConfidence)
 	}
 }

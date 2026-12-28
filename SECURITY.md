@@ -315,7 +315,7 @@ iptables -A OUTPUT -d github.com -p tcp --dport 443 -j ACCEPT
 
 If you discover a security vulnerability, please report it responsibly:
 
-1. **Email**: security@neublink.com
+1. **Email**: hello@neublink.com
 2. **Subject**: "Syncwright Security Vulnerability Report"
 3. **Include**:
    - Description of the vulnerability
@@ -431,16 +431,16 @@ grep "API_CALL" /var/log/syncwright-audit.log | jq '.timestamp, .operation, .con
 
 **A:** Enable audit logging with `SYNCWRIGHT_AUDIT_LOG` environment variable. All operations are logged with timestamps, user context, and operation details.
 
-### Q: What compliance standards does Syncwright meet?
+### Q: What technical security controls does Syncwright enforce?
 
-**A:** Syncwright is designed to support SOC 2, GDPR, and HIPAA compliance through data minimization, encryption in transit, and no data retention. Contact us for specific compliance documentation.
+**A:** Syncwright enforces local-first conflict detection, path-traversal and shell-metacharacter validation, automatic redaction of common credential/token patterns before payload serialization, minimal hunk-only context extraction, and TLS in transit to the user-configured AI provider. Users are responsible for evaluating their own organizational regulatory or compliance requirements. For security inquiries, contact `hello@neublink.com`.
 
 ## Security Updates
 
 Subscribe to security notifications:
 
 - **GitHub Security Advisories**: [github.com/NeuBlink/syncwright/security](https://github.com/NeuBlink/syncwright/security)
-- **Email notifications**: security-announce@neublink.com
+- **Security Contact**: hello@neublink.com
 - **RSS feed**: Available through GitHub releases
 
 For the latest security information and updates, always refer to the [official documentation](https://github.com/NeuBlink/syncwright).

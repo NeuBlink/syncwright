@@ -1,5 +1,8 @@
 # Syncwright
 
+[![CI](https://github.com/NeuBlink/syncwright/actions/workflows/ci.yml/badge.svg)](https://github.com/NeuBlink/syncwright/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+
 **AI-powered Git merge conflict resolution tool**
 
 Syncwright is a production-ready CLI tool and GitHub Action that automatically detects, analyzes, and resolves Git merge conflicts using AI assistance. It provides a safe, intelligent approach to conflict resolution while maintaining code quality and developer control.
@@ -436,8 +439,7 @@ MIT License - see [LICENSE](LICENSE) file for details.
 ## Support
 
 - **Documentation**: [USAGE.md](USAGE.md), [SECURITY.md](SECURITY.md)
-- **Issues**: [GitHub Issues](https://github.com/NeuBlink/syncwright/issues)
-- **Discussions**: [GitHub Discussions](https://github.com/NeuBlink/syncwright/discussions)
+- **Issues & Questions**: [GitHub Issues](https://github.com/NeuBlink/syncwright/issues)
 
 ---
 

@@ -94,16 +94,25 @@ func (l *StructuredLogger) Sanitize(message string) string {
 
 // InfoSafe logs info with automatic sanitization
 func (l *StructuredLogger) InfoSafe(msg string, fields ...zap.Field) {
+	if l == nil || l.Logger == nil {
+		return
+	}
 	l.Logger.Info(l.Sanitize(msg), l.sanitizeFields(fields...)...)
 }
 
 // ErrorSafe logs error with automatic sanitization
 func (l *StructuredLogger) ErrorSafe(msg string, fields ...zap.Field) {
+	if l == nil || l.Logger == nil {
+		return
+	}
 	l.Logger.Error(l.Sanitize(msg), l.sanitizeFields(fields...)...)
 }
 
 // DebugSafe logs debug with automatic sanitization
 func (l *StructuredLogger) DebugSafe(msg string, fields ...zap.Field) {
+	if l == nil || l.Logger == nil {
+		return
+	}
 	if l.config.Verbose {
 		l.Logger.Debug(l.Sanitize(msg), l.sanitizeFields(fields...)...)
 	}
@@ -111,11 +120,17 @@ func (l *StructuredLogger) DebugSafe(msg string, fields ...zap.Field) {
 
 // WarnSafe logs warning with automatic sanitization
 func (l *StructuredLogger) WarnSafe(msg string, fields ...zap.Field) {
+	if l == nil || l.Logger == nil {
+		return
+	}
 	l.Logger.Warn(l.Sanitize(msg), l.sanitizeFields(fields...)...)
 }
 
 // Performance logs performance metrics
 func (l *StructuredLogger) Performance(operation string, duration time.Duration, fields ...zap.Field) {
+	if l == nil || l.Logger == nil {
+		return
+	}
 	perfFields := append([]zap.Field{
 		zap.String("operation", operation),
 		zap.Duration("duration", duration),
@@ -127,6 +142,9 @@ func (l *StructuredLogger) Performance(operation string, duration time.Duration,
 
 // SecurityEvent logs security-related events
 func (l *StructuredLogger) SecurityEvent(event string, fields ...zap.Field) {
+	if l == nil || l.Logger == nil {
+		return
+	}
 	securityFields := append([]zap.Field{
 		zap.String("event_type", "security"),
 		zap.String("event", event),
@@ -138,6 +156,9 @@ func (l *StructuredLogger) SecurityEvent(event string, fields ...zap.Field) {
 
 // ConflictResolution logs conflict resolution events
 func (l *StructuredLogger) ConflictResolution(event string, fields ...zap.Field) {
+	if l == nil || l.Logger == nil {
+		return
+	}
 	conflictFields := append([]zap.Field{
 		zap.String("event_type", "conflict_resolution"),
 		zap.String("event", event),
@@ -148,6 +169,9 @@ func (l *StructuredLogger) ConflictResolution(event string, fields ...zap.Field)
 
 // Pipeline logs pipeline stage events
 func (l *StructuredLogger) Pipeline(stage string, status string, fields ...zap.Field) {
+	if l == nil || l.Logger == nil {
+		return
+	}
 	pipelineFields := append([]zap.Field{
 		zap.String("event_type", "pipeline"),
 		zap.String("stage", stage),
