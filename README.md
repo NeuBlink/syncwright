@@ -443,4 +443,4 @@ MIT License - see [LICENSE](LICENSE) file for details.
 
 ---
 
-**Syncwright** - Making merge conflicts a thing of the past with AI-powered resolution.
+**Syncwright** is maintained by **NeuBlink Engineering** (`hello@neublink.com`) alongside [agent-guardrails-kit](https://github.com/NeuBlink/agent-guardrails-kit) and [gitplus](https://github.com/NeuBlink/gitplus). Test our live AI agent guardrails & MCP workbench at [neublink.com/demo](https://neublink.com/demo), view fixed-scope sprints at [neublink.com/pricing](https://neublink.com/pricing), or book a 20-minute architecture triage at [cal.com/neublink/triage](https://cal.com/neublink/triage).
